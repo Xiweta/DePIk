@@ -1,0 +1,6 @@
+{
+  "name": "DePİk",
+  "description": "Kendi Python/asyncio DPI aşma motoruna sahip Windows masaüstü uygulaması (CustomTkinter + PyInstaller DePik.exe).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
