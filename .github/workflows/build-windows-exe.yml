@@ -49,11 +49,29 @@ jobs:
             --collect-all certifi `
             main.py
 
-      - name: DePik.exe dosyasini Artifact olarak yukle
+      - name: Temiz DePik.zip paketi olustur
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "DePik_pkg"
+          $rootFolder = Join-Path $stage "DePik"
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $rootFolder -Force | Out-Null
+          Copy-Item "depik\dist\DePik.exe" -Destination $rootFolder
+          Copy-Item "setup.pyw" -Destination $rootFolder
+          Copy-Item "Readme.txt" -Destination $rootFolder
+          Copy-Item "depik" -Destination (Join-Path $rootFolder "depik") -Recurse
+          Remove-Item (Join-Path $rootFolder "depik\dist") -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item (Join-Path $rootFolder "depik\build") -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item (Join-Path $rootFolder "depik\*.spec") -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path $rootFolder -DestinationPath "DePik.zip" -Force
+
+      - name: DePik paketini Artifact olarak yukle
         uses: actions/upload-artifact@v4
         with:
-          name: DePik-windows-exe
-          path: depik/dist/DePik.exe
+          name: DePik
+          path: |
+            depik/dist/DePik.exe
+            DePik.zip
           if-no-files-found: error
 
       - name: Guncel Release olarak yayinla
@@ -61,9 +79,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: DePik (Windows)
-          body: "Otomatik derlenen tek dosya DePik.exe. Indirip cift tiklayarak calistirabilirsiniz."
+          name: DePik
+          body: "DePik.exe ve temiz klasor adli DePik.zip paketi."
           make_latest: "true"
-          files: depik/dist/DePik.exe
+          files: |
+            depik/dist/DePik.exe
+            DePik.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
