@@ -1,6 +1,10 @@
 @echo off
 setlocal
+chcp 65001 >nul
 cd /d "%~dp0"
+
+set "NO_PAUSE=0"
+if /I "%~1"=="--no-pause" set "NO_PAUSE=1"
 
 if not exist ".venv\Scripts\python.exe" (
     echo [0/4] Sanal ortam olusturuluyor...
@@ -33,7 +37,8 @@ echo [4/4] Tek dosya DePik.exe olusturuluyor...
 if errorlevel 1 exit /b 1
 
 copy /y "dist\DePik.exe" "..\DePik.exe" >nul
-echo.
-echo Tamamlandi! DePik.exe ana dizine kopyalandi (..\DePik.exe).
-pause
+if errorlevel 1 exit /b 1
+
+echo [TAMAM] DePik.exe ana dizine olusturuldu.
+if "%NO_PAUSE%"=="0" pause
 endlocal
