@@ -32,7 +32,8 @@ echo [4/4] Tek dosya DePik.exe olusturuluyor...
   main.py
 if errorlevel 1 exit /b 1
 
+copy /y "dist\DePik.exe" "..\DePik.exe" >nul
 echo.
-echo Tamamlandi! Cikti dosyasi: dist\DePik.exe
+echo Tamamlandi! DePik.exe ana dizine kopyalandi (..\DePik.exe).
 pause
 endlocal
