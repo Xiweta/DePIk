@@ -261,6 +261,16 @@ class DePikProxyServer:
             if delay_sec > 0 and idx < len(chunks) - 1:
                 await asyncio.sleep(delay_sec)
 
+    def _is_self_target(self, host: str, port: int) -> bool:
+        """Prevent infinite recursion if a client tries to proxy to DePik itself."""
+        cleaned = host.strip("[]").lower()
+        return port == self.bound_port and cleaned in (
+            "127.0.0.1",
+            "localhost",
+            "::1",
+            self.config.host.lower(),
+        )
+
     async def _connect_upstream(
         self,
         host: str,
@@ -271,12 +281,16 @@ class DePikProxyServer:
         else:
             candidates = await self._resolver.resolve(host)
 
+        if not candidates:
+            raise DoHError("Hedef IP adresi bulunamadi.")
+
+        per_ip_timeout = max(2.0, min(self.config.connect_timeout, 5.0))
         last_error: Optional[Exception] = None
-        for ip in candidates:
+        for ip in candidates[:4]:
             try:
                 reader, writer = await asyncio.wait_for(
                     asyncio.open_connection(ip, port),
-                    timeout=self.config.connect_timeout,
+                    timeout=per_ip_timeout,
                 )
                 _set_tcp_nodelay(writer)
                 return reader, writer
@@ -342,13 +356,15 @@ class DePikProxyServer:
         writer: asyncio.StreamWriter,
         code: int,
         reason: str,
+        detail: str = "",
     ) -> None:
+        body = (detail or f"{code} {reason}").encode("utf-8", errors="replace")
         response = (
             f"HTTP/1.1 {code} {reason}\r\n"
             "Content-Type: text/plain; charset=utf-8\r\n"
             "Connection: close\r\n"
-            "Content-Length: 0\r\n\r\n"
-        ).encode("ascii")
+            f"Content-Length: {len(body)}\r\n\r\n"
+        ).encode("ascii") + body
         try:
             writer.write(response)
             await writer.drain()
@@ -367,16 +383,27 @@ class DePikProxyServer:
             await self._send_http_error(client_writer, 400, "Bad Request")
             return
 
+        if self._is_self_target(host, port):
+            await self._send_http_error(
+                client_writer,
+                403,
+                "Forbidden",
+                "DePik kendi proxy portuna yonlendirilemez.",
+            )
+            return
+
         upstream_writer: Optional[asyncio.StreamWriter] = None
         try:
             upstream_reader, upstream_writer = await self._connect_upstream(host, port)
         except DoHError as exc:
-            self._log("WARN", f"DoH cozumleme hatasi: {exc}")
-            await self._send_http_error(client_writer, 502, "Bad Gateway")
+            msg = f"DNS/DoH cozumleme hatasi: {exc}"
+            self._log("WARN", msg)
+            await self._send_http_error(client_writer, 502, "Bad Gateway", msg)
             return
         except (ConnectionError, OSError, asyncio.TimeoutError) as exc:
-            self._log("WARN", f"Baglanti hatasi: {exc}")
-            await self._send_http_error(client_writer, 502, "Bad Gateway")
+            msg = f"Hedef sunucuya baglanilamadi: {exc}"
+            self._log("WARN", msg)
+            await self._send_http_error(client_writer, 502, "Bad Gateway", msg)
             return
 
         try:
@@ -432,12 +459,22 @@ class DePikProxyServer:
             await self._send_http_error(client_writer, 400, "Bad Request")
             return
 
+        if self._is_self_target(host, port):
+            await self._send_http_error(
+                client_writer,
+                403,
+                "Forbidden",
+                "DePik kendi proxy portuna yonlendirilemez.",
+            )
+            return
+
         upstream_writer: Optional[asyncio.StreamWriter] = None
         try:
             upstream_reader, upstream_writer = await self._connect_upstream(host, port)
         except (DoHError, ConnectionError, OSError, asyncio.TimeoutError) as exc:
-            self._log("WARN", f"HTTP yonlendirme hatasi: {exc}")
-            await self._send_http_error(client_writer, 502, "Bad Gateway")
+            msg = f"HTTP yonlendirme hatasi: {exc}"
+            self._log("WARN", msg)
+            await self._send_http_error(client_writer, 502, "Bad Gateway", msg)
             return
 
         try:

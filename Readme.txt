@@ -14,6 +14,18 @@ Temel Ozellikler:
   proxy ayari otomatik olarak geri yuklenir.
 
 
+0. EN KOLAY YOL: KOMUT YAZMADAN HAZIR DePik.exe ALMA
+----------------------------------------------------
+GitHub'a gonderdiginizde .github/workflows/build-windows-exe.yml dosyasi
+Windows uzerinde otomatik olarak testleri calistirir ve tek dosya DePik.exe
+uretir. GitHub reponuzda "Releases" (veya "Actions -> Build DePik.exe")
+bolumunden DePik.exe dosyasini indirip dogrudan cift tiklayabilirsiniz.
+
+Yerelde Python kuruluysa komut yazmadan depik\build_exe.bat dosyasina cift
+tiklamaniz da yeterlidir; sanal ortam, testler ve dist\DePik.exe otomatik
+olusturulur.
+
+
 1. GEREKSINIMLER
 ----------------
 - Windows 10 veya Windows 11

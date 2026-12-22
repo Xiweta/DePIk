@@ -34,8 +34,10 @@ from engine.doh import (  # noqa: E402
     DoHResolver,
     build_dns_query,
     is_ip_literal,
+    order_ipv4_first,
     parse_dns_response,
     parse_http_response,
+    read_http_response_stream,
 )
 from engine.proxy import (  # noqa: E402
     DePikProxyServer,
@@ -336,6 +338,123 @@ class TestDoHCodec(unittest.TestCase):
         resolver = DoHResolver("https://cloudflare-dns.com/dns-query")
         ips = asyncio.run(resolver.resolve("127.0.0.1"))
         self.assertEqual(ips, ["127.0.0.1"])
+
+    def test_order_ipv4_first_and_dedupe(self) -> None:
+        ordered = order_ipv4_first(["2001:db8::1", "1.1.1.1", "1.1.1.1", "8.8.8.8"])
+        self.assertEqual(ordered, ["1.1.1.1", "8.8.8.8", "2001:db8::1"])
+
+
+class TestDoHResilienceAndLoopGuard(unittest.IsolatedAsyncioTestCase):
+    async def test_read_http_response_stream_does_not_wait_for_eof(self) -> None:
+        reader = asyncio.StreamReader()
+        reader.feed_data(
+            b"HTTP/1.1 200 OK\r\n"
+            b"Content-Length: 4\r\n"
+            b"Content-Type: application/dns-message\r\n\r\n"
+            b"ABCD"
+        )
+        # Deliberately do NOT call reader.feed_eof().
+        status, body = await asyncio.wait_for(
+            read_http_response_stream(reader, timeout=1.0),
+            timeout=1.0,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b"ABCD")
+
+    async def test_doh_falls_back_to_system_dns_with_cooldown(self) -> None:
+        logs: List[tuple[str, str]] = []
+        resolver = DoHResolver(
+            "https://cloudflare-dns.com/dns-query",
+            log_callback=lambda lvl, msg: logs.append((lvl, msg)),
+            allow_system_fallback=True,
+            enable_fallback_providers=False,
+        )
+        calls = {"doh": 0, "sys": 0}
+
+        async def failing_doh(_endpoint, _host, _qtype):
+            calls["doh"] += 1
+            raise DoHError("timeout")
+
+        async def fake_sys_dns(_host):
+            calls["sys"] += 1
+            return ["93.184.216.34"]
+
+        resolver._query_endpoint = failing_doh  # type: ignore[method-assign]
+        resolver._resolve_via_system_dns = fake_sys_dns  # type: ignore[method-assign]
+
+        ips1 = await resolver.resolve("first.example")
+        ips2 = await resolver.resolve("second.example")
+        self.assertEqual(ips1, ["93.184.216.34"])
+        self.assertEqual(ips2, ["93.184.216.34"])
+        # Cooldown prevents stalling on the broken DoH endpoint on the second query.
+        self.assertEqual(calls["doh"], 1)
+        self.assertEqual(calls["sys"], 2)
+        self.assertTrue(any("sistem DNS" in msg for _, msg in logs))
+
+    async def test_doh_strict_mode_raises_without_system_fallback(self) -> None:
+        resolver = DoHResolver(
+            "https://cloudflare-dns.com/dns-query",
+            allow_system_fallback=False,
+            enable_fallback_providers=False,
+        )
+
+        async def failing_doh(_endpoint, _host, _qtype):
+            raise DoHError("blocked")
+
+        resolver._query_endpoint = failing_doh  # type: ignore[method-assign]
+        with self.assertRaises(DoHError):
+            await resolver.resolve("blocked.example")
+
+    async def test_proxy_rejects_self_loop_with_403(self) -> None:
+        cfg = EngineConfig(host="127.0.0.1", port=_find_free_port(), chunk_delay_ms=0)
+        proxy = DePikProxyServer(cfg)
+        await proxy.start()
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", proxy.bound_port)
+            writer.write(
+                f"CONNECT 127.0.0.1:{proxy.bound_port} HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{proxy.bound_port}\r\n\r\n".encode("ascii")
+            )
+            await writer.drain()
+            resp = await asyncio.wait_for(reader.read(), timeout=2.0)
+            self.assertIn(b"403 Forbidden", resp)
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            await proxy.stop()
+
+    async def test_proxy_502_includes_diagnostic_body(self) -> None:
+        cfg = EngineConfig(
+            host="127.0.0.1",
+            port=_find_free_port(),
+            connect_timeout=2.0,
+            chunk_delay_ms=0,
+        )
+        resolver = DoHResolver(
+            "https://cloudflare-dns.com/dns-query",
+            allow_system_fallback=False,
+            enable_fallback_providers=False,
+        )
+
+        async def failing_resolve(_host: str):
+            raise DoHError("ornek DoH hatasi")
+
+        resolver.resolve = failing_resolve  # type: ignore[method-assign]
+        proxy = DePikProxyServer(cfg, resolver=resolver)
+        await proxy.start()
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", proxy.bound_port)
+            writer.write(
+                b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"
+            )
+            await writer.drain()
+            resp = await asyncio.wait_for(reader.read(), timeout=2.0)
+            self.assertIn(b"502 Bad Gateway", resp)
+            self.assertIn(b"ornek DoH hatasi", resp)
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            await proxy.stop()
 
 
 def _find_free_port() -> int:

@@ -126,6 +126,14 @@ class TestSettingsAndBackup(unittest.TestCase):
             self.assertNotIn("ProxyServer", registry.values)
             self.assertFalse(backup_path.exists())
 
+    def test_bundled_logo_asset_exists(self) -> None:
+        from app.tray import get_logo_path
+
+        logo_path = get_logo_path()
+        self.assertIsNotNone(logo_path)
+        assert logo_path is not None
+        self.assertTrue(logo_path.exists())
+
 
 class TestConnectionTestUtility(unittest.TestCase):
     def test_connection_test_reports_closed_proxy(self) -> None:

@@ -1,0 +1,69 @@
+name: Build DePik.exe (Windows)
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python 3.11 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "depik/requirements.txt"
+
+      - name: Bagimliliklari yukle
+        working-directory: depik
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Motor ve uygulama testlerini calistir
+        working-directory: depik
+        run: python -m unittest discover -s tests -v
+
+      - name: Uygulama simgesini olustur
+        working-directory: depik
+        run: python -c "from pathlib import Path; from app.tray import save_icon_ico; save_icon_ico(Path('assets/depik.ico'))"
+
+      - name: Tek dosya DePik.exe derle
+        working-directory: depik
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name DePik `
+            --icon assets\depik.ico `
+            --add-data "assets;assets" `
+            --collect-all customtkinter `
+            --collect-all pystray `
+            --collect-all certifi `
+            main.py
+
+      - name: DePik.exe dosyasini Artifact olarak yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: DePik-windows-exe
+          path: depik/dist/DePik.exe
+          if-no-files-found: error
+
+      - name: Guncel Release olarak yayinla
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: DePik (Windows)
+          body: "Otomatik derlenen tek dosya DePik.exe. Indirip cift tiklayarak calistirabilirsiniz."
+          make_latest: "true"
+          files: depik/dist/DePik.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

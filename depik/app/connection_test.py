@@ -66,12 +66,19 @@ def test_proxy_connection(
                 "latin-1", errors="replace"
             )
             if " 200" not in first_line:
+                detail = ""
+                sep = header_buf.find(b"\r\n\r\n")
+                if sep != -1:
+                    detail = header_buf[sep + 4 :].decode("utf-8", errors="replace").strip()
+                suffix = f" ({detail})" if detail else ""
                 return ConnectionTestResult(
                     success=False,
-                    message=f"Proxy tüneli kurulamadı: {first_line or 'yanıt yok'}",
+                    message=f"Proxy tüneli kurulamadı: {first_line or 'yanıt yok'}{suffix}",
                 )
 
-            ctx = ssl.create_default_context()
+            from engine.doh import create_verified_ssl_context
+
+            ctx = create_verified_ssl_context()
             wrapped_sock = ctx.wrap_socket(raw_sock, server_hostname=target_host)
             wrapped_sock.settimeout(timeout)
             req_target = path

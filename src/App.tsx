@@ -72,16 +72,24 @@ export default function App() {
     <div className="min-h-screen bg-[#111318] text-[#F3F4F6] flex items-center justify-center p-6">
       <main className="w-full max-w-2xl space-y-5">
         <header className="flex items-start justify-between gap-4 border-b border-[#2A303C] pb-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">DePİk</h1>
-            <p className="mt-1 text-sm text-[#9CA3AF]">
-              Bu bir web uygulaması değildir; Python 3, asyncio ve CustomTkinter ile yazılmış
-              Windows masaüstü projesidir.
-            </p>
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/src/assets/images/depik_kick_logo_1797926466857.jpg"
+              alt="DePİk logo"
+              referrerPolicy="no-referrer"
+              className="w-12 h-12 rounded-xl border border-[#2A303C] object-cover shrink-0"
+            />
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight">DePİk</h1>
+              <p className="mt-1 text-sm text-[#9CA3AF]">
+                Python 3, asyncio ve CustomTkinter Windows masaüstü uygulaması (Kontrol +
+                Günlükler sekmeli arayüz).
+              </p>
+            </div>
           </div>
           <div className="shrink-0 flex items-center gap-1.5 rounded-lg border border-[#22C55E]/30 bg-[#22C55E]/10 px-3 py-1.5 text-xs font-semibold text-[#22C55E]">
             <ShieldCheck className="w-4 h-4" />
-            32/32 Test OK
+            39/39 Test OK
           </div>
         </header>
 

@@ -2,27 +2,37 @@
 setlocal
 cd /d "%~dp0"
 
+if not exist ".venv\Scripts\python.exe" (
+    echo [0/4] Sanal ortam olusturuluyor...
+    python -m venv .venv
+    if errorlevel 1 exit /b 1
+)
+
 echo [1/4] Bagimliliklar yukleniyor...
-pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install --upgrade pip
+.venv\Scripts\pip.exe install -r requirements.txt
 if errorlevel 1 exit /b 1
 
 echo [2/4] Motor ve uygulama testleri calistiriliyor...
-python -m unittest discover -s tests -v
+.venv\Scripts\python.exe -m unittest discover -s tests -v
 if errorlevel 1 exit /b 1
 
 echo [3/4] Uygulama simgesi olusturuluyor...
-python -c "from pathlib import Path; from app.tray import save_icon_ico; save_icon_ico(Path('assets/depik.ico'))"
+.venv\Scripts\python.exe -c "from pathlib import Path; from app.tray import save_icon_ico; save_icon_ico(Path('assets/depik.ico'))"
 if errorlevel 1 exit /b 1
 
 echo [4/4] Tek dosya DePik.exe olusturuluyor...
-pyinstaller --noconfirm --clean --onefile --windowed ^
+.venv\Scripts\pyinstaller.exe --noconfirm --clean --onefile --windowed ^
   --name DePik ^
   --icon assets\depik.ico ^
+  --add-data "assets;assets" ^
   --collect-all customtkinter ^
   --collect-all pystray ^
+  --collect-all certifi ^
   main.py
 if errorlevel 1 exit /b 1
 
 echo.
 echo Tamamlandi! Cikti dosyasi: dist\DePik.exe
+pause
 endlocal
